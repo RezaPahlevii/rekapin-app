@@ -1,0 +1,26 @@
+/* Import the core react-datepicker styles */
+@import '~react-datepicker/dist/react-datepicker.css';
+
+/* Optional: Add custom styles here if needed to match your Tailwind theme */
+/* For example, to make it full width */
+.react-datepicker-wrapper {
+  display: block; /* Makes the date picker wrapper take full width */
+}
+
+.react-datepicker__input-container input {
+  width: 100%;
+  padding: 0.5rem 0.75rem; /* Matches default Tailwind input padding */
+  border-radius: 0.25rem; /* Matches default Tailwind input border-radius */
+  border: 1px solid #d1d5db; /* Matches default Tailwind input border color */
+  line-height: 1.25;
+}
+
+/* Optional: Adjust time picker layout */
+.react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box ul.react-datepicker__time-list {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.react-datepicker__time-container .react-datepicker__time .react-datepicker__time-box ul.react-datepicker__time-list li.react-datepicker__time-list-item {
+  padding: 0.3rem 0; /* Adjust padding for time items */
+}
