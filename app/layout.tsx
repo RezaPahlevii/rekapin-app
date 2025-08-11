@@ -1,5 +1,6 @@
 // app/layout.tsx
 import './globals.css';
+import './styles/react-datepicker.css';
 import { Inter } from 'next/font/google';
 import AuthProvider from '../providers/AuthProvider'; // Import AuthProvider yang akan kita buat
 

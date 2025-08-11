@@ -4,27 +4,32 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import DatePicker from 'react-datepicker';
+import 'react-datepicker/dist/react-datepicker.css';
 
-interface UserSelection {
+// Definisikan tipe untuk karyawan yang akan dipilih
+interface EmployeeSelection {
   id: string;
   name: string;
   email: string;
 }
 
+// Definisikan tipe untuk absensi yang sudah ada (hanya ID karyawan dan tanggal)
 interface ExistingAttendance {
-  userId: string;
-  date: string;
+  employeeId: string;
+  date: string; // Tanggal dalam format string YYYY-MM-DD
 }
 
+// Interface untuk data absensi mentah yang diterima dari API GET /api/attendance
 interface RawAttendanceRecord {
   id: string;
-  userId: string;
+  employeeId: string;
   date: string;
   timeInMorning?: string;
   timeOutNoon?: string;
   timeInAfternoon?: string;
   timeOutEvening?: string;
-  user: {
+  employee: {
     id: string;
     name: string;
     email: string;
@@ -35,31 +40,31 @@ interface RawAttendanceRecord {
 export default function AddAttendancePage() {
   const router = useRouter();
 
-  const [users, setUsers] = useState<UserSelection[]>([]);
-  const [filteredUsers, setFilteredUsers] = useState<UserSelection[]>([]);
-  const [selectedUserId, setSelectedUserId] = useState<string>('');
-  const [date, setDate] = useState<string>('');
-  const [timeInMorning, setTimeInMorning] = useState<string>('');
-  const [timeOutNoon, setTimeOutNoon] = useState<string>('');
-  const [timeInAfternoon, setTimeInAfternoon] = useState<string>('');
-  const [timeOutEvening, setTimeOutEvening] = useState<string>('');
+  const [employees, setEmployees] = useState<EmployeeSelection[]>([]);
+  const [filteredEmployees, setFilteredEmployees] = useState<EmployeeSelection[]>([]);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('');
+  const [date, setDate] = useState<Date | null>(null);
+  const [timeInMorning, setTimeInMorning] = useState<Date | null>(null);
+  const [timeOutNoon, setTimeOutNoon] = useState<Date | null>(null);
+  const [timeInAfternoon, setTimeInAfternoon] = useState<Date | null>(null);
+  const [timeOutEvening, setTimeOutEvening] = useState<Date | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
-  const [loadingUsers, setLoadingUsers] = useState(true);
+  const [loadingEmployees, setLoadingEmployees] = useState(true);
 
   const [existingAttendances, setExistingAttendances] = useState<ExistingAttendance[]>([]);
 
   useEffect(() => {
     const fetchInitialData = async () => {
       try {
-        const usersResponse = await fetch('/api/users');
-        if (!usersResponse.ok) {
-          const errorData = await usersResponse.json();
-          throw new Error(errorData.message || 'Gagal mengambil daftar pengguna.');
+        const employeesResponse = await fetch('/api/employees');
+        if (!employeesResponse.ok) {
+          const errorData = await employeesResponse.json();
+          throw new Error(errorData.message || 'Gagal mengambil daftar karyawan.');
         }
-        const usersData: UserSelection[] = await usersResponse.json();
-        setUsers(usersData);
+        const employeesData: EmployeeSelection[] = await employeesResponse.json();
+        setEmployees(employeesData);
 
         const attendanceResponse = await fetch('/api/attendance');
         if (!attendanceResponse.ok) {
@@ -67,31 +72,32 @@ export default function AddAttendancePage() {
           throw new Error(errorData.message || 'Gagal mengambil daftar absensi yang sudah ada.');
         }
         const attendanceData: RawAttendanceRecord[] = await attendanceResponse.json();
-
+        
         const formattedAttendance = attendanceData.map((att: RawAttendanceRecord) => ({
-          userId: att.userId,
+          employeeId: att.employeeId,
           date: new Date(att.date).toISOString().split('T')[0],
         }));
         setExistingAttendances(formattedAttendance);
 
-        const today = new Date().toISOString().split('T')[0];
-        setDate(today);
+        const today = new Date();
+        setDate(today); // Set initial date to today
 
-        const initialFilteredUsers = usersData.filter(user =>
-          !formattedAttendance.some(att => att.userId === user.id && att.date === today)
+        const initialFilteredEmployees = employeesData.filter(employee =>
+          // PERBAIKAN: Gunakan optional chaining atau pastikan date tidak null
+          !formattedAttendance.some(att => att.employeeId === employee.id && att.date === (date?.toISOString().split('T')[0] || today.toISOString().split('T')[0]))
         );
-        setFilteredUsers(initialFilteredUsers);
-        if (initialFilteredUsers.length > 0) {
-          setSelectedUserId(initialFilteredUsers[0].id);
-        } else if (usersData.length > 0) {
-          setSelectedUserId(usersData[0].id);
+        setFilteredEmployees(initialFilteredEmployees);
+        if (initialFilteredEmployees.length > 0) {
+          setSelectedEmployeeId(initialFilteredEmployees[0].id);
+        } else if (employeesData.length > 0) {
+          setSelectedEmployeeId(employeesData[0].id);
         }
 
       } catch (error) {
         const errorMessage = (error instanceof Error) ? error.message : 'Terjadi kesalahan tidak diketahui saat mengambil data awal.';
         setError(errorMessage);
       } finally {
-        setLoadingUsers(false);
+        setLoadingEmployees(false);
       }
     };
 
@@ -100,22 +106,28 @@ export default function AddAttendancePage() {
 
 
   useEffect(() => {
-    if (users.length === 0) return;
-
-    const currentFilteredUsers = users.filter(user =>
-      !existingAttendances.some(att => att.userId === user.id && att.date === date)
-    );
-    setFilteredUsers(currentFilteredUsers);
-
-    if (currentFilteredUsers.length > 0 && !currentFilteredUsers.some(user => user.id === selectedUserId)) {
-      setSelectedUserId(currentFilteredUsers[0].id);
-    } else if (currentFilteredUsers.length === 0 && users.length > 0) {
-      setSelectedUserId('');
-    } else if (currentFilteredUsers.length === 0 && users.length === 0) {
-      setSelectedUserId('');
+    if (employees.length === 0 || date === null) { // date can be null here
+        setFilteredEmployees([]); // Clear filtered users if date is null
+        setSelectedEmployeeId(''); // Clear selection
+        return;
     }
 
-  }, [date, users, existingAttendances, selectedUserId]);
+    const todayDateString = date.toISOString().split('T')[0]; // Safe now due to null check above
+
+    const currentFilteredEmployees = employees.filter(employee =>
+      !existingAttendances.some(att => att.employeeId === employee.id && att.date === todayDateString)
+    );
+    setFilteredEmployees(currentFilteredEmployees);
+
+    if (currentFilteredEmployees.length > 0 && !currentFilteredEmployees.some(employee => employee.id === selectedEmployeeId)) {
+      setSelectedEmployeeId(currentFilteredEmployees[0].id);
+    } else if (currentFilteredEmployees.length === 0 && employees.length > 0) {
+      setSelectedEmployeeId('');
+    } else if (currentFilteredEmployees.length === 0 && employees.length === 0) {
+      setSelectedEmployeeId('');
+    }
+
+  }, [date, employees, existingAttendances, selectedEmployeeId]);
 
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -123,23 +135,38 @@ export default function AddAttendancePage() {
     setError(null);
     setSuccess(null);
 
-    if (filteredUsers.length === 0 && users.length > 0 && existingAttendances.some(att => att.date === date && users.some(u => u.id === att.userId))) {
-      setError('Semua karyawan sudah diinput absensinya untuk tanggal ini.');
-      return;
+    // Validasi awal untuk field wajib termasuk objek Date tidak null
+    if (!selectedEmployeeId || date === null || timeInMorning === null || timeOutNoon === null || timeInAfternoon === null || timeOutEvening === null) {
+        setError('Semua field wajib diisi.');
+        return;
     }
-    if (!selectedUserId || !date || !timeInMorning || !timeOutNoon || !timeInAfternoon || !timeOutEvening) {
-      setError('Semua field wajib diisi.');
+
+    // Validasi tambahan: Pastikan semua jam dan tanggal adalah objek Date yang valid
+    if (isNaN(date.getTime()) ||
+        isNaN(timeInMorning.getTime()) ||
+        isNaN(timeOutNoon.getTime()) ||
+        isNaN(timeInAfternoon.getTime()) ||
+        isNaN(timeOutEvening.getTime())) {
+      setError('Format tanggal atau jam tidak valid. Harap gunakan pemilih waktu.');
       return;
     }
 
+    // Cek apakah ada karyawan yang bisa dipilih untuk absensi (setelah semua validasi utama)
+    if (filteredEmployees.length === 0 && employees.length > 0 && existingAttendances.some(att => att.date === date.toISOString().split('T')[0] && employees.some(emp => emp.id === att.employeeId))) {
+      setError('Semua karyawan sudah diinput absensinya untuk tanggal ini. Pilih tanggal lain.');
+      return;
+    }
+    
+
     try {
+      // PERBAIKAN: Pastikan `date` dan `time` objek Date tidak null sebelum memanggil metode
       const payload = {
-        userId: selectedUserId,
-        date,
-        timeInMorning,
-        timeOutNoon,
-        timeInAfternoon,
-        timeOutEvening,
+        employeeId: selectedEmployeeId,
+        date: date.toISOString().split('T')[0],
+        timeInMorning: timeInMorning.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }),
+        timeOutNoon: timeOutNoon.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }),
+        timeInAfternoon: timeInAfternoon.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }),
+        timeOutEvening: timeOutEvening.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' }),
       };
 
       const response = await fetch('/api/attendance', {
@@ -159,11 +186,12 @@ export default function AddAttendancePage() {
       }
 
       setSuccess('Absensi berhasil ditambahkan!');
-      setTimeInMorning('');
-      setTimeOutNoon('');
-      setTimeInAfternoon('');
-      setTimeOutEvening('');
-      setExistingAttendances(prev => [...prev, { userId: selectedUserId, date: date }]);
+      setTimeInMorning(null);
+      setTimeOutNoon(null);
+      setTimeInAfternoon(null);
+      setTimeOutEvening(null);
+
+      setExistingAttendances(prev => [...prev, { employeeId: selectedEmployeeId, date: date.toISOString().split('T')[0] }]);
 
       router.push('/dashboard/attendance');
     } catch (error) {
@@ -172,8 +200,8 @@ export default function AddAttendancePage() {
     }
   };
 
-  if (loadingUsers) {
-    return <div className="container mx-auto p-4 max-w-md text-center">Loading users for attendance...</div>;
+  if (loadingEmployees) {
+    return <div className="container mx-auto p-4 max-w-md text-center">Loading employees for attendance...</div>;
   }
 
   return (
@@ -184,84 +212,108 @@ export default function AddAttendancePage() {
         {error && <p className="text-red-600 mb-4">{error}</p>}
 
         <div className="mb-4">
-          <label htmlFor="user" className="block text-gray-700 text-sm font-bold mb-2">Pilih Karyawan:</label>
+          <label htmlFor="employee" className="block text-gray-700 text-sm font-bold mb-2">Pilih Karyawan untuk Absensi:</label>
           <select
-            id="user"
-            value={selectedUserId}
-            onChange={(e) => setSelectedUserId(e.target.value)}
-            className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
-            required={filteredUsers.length > 0}
-            disabled={filteredUsers.length === 0 && users.length > 0}
+            id="employee"
+            value={selectedEmployeeId}
+            onChange={(e) => setSelectedEmployeeId(e.target.value)}
+            className="shadow border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
+            required={filteredEmployees.length > 0}
+            disabled={filteredEmployees.length === 0 && employees.length > 0}
           >
-            {filteredUsers.length === 0 && users.length > 0 ? (
+            {filteredEmployees.length === 0 && employees.length > 0 ? (
               <option value="">Semua karyawan sudah diinput absensinya untuk tanggal ini</option>
             ) : (
-              filteredUsers.map(user => (
-                <option key={user.id} value={user.id}>{user.name} ({user.email})</option>
+              filteredEmployees.map(employee => (
+                <option key={employee.id} value={employee.id}>{employee.name} ({employee.email})</option>
               ))
             )}
-            {filteredUsers.length === 0 && users.length === 0 && (
+            {filteredEmployees.length === 0 && employees.length === 0 && (
               <option value="">Tidak ada karyawan tersedia</option>
             )}
           </select>
-          {filteredUsers.length === 0 && users.length > 0 && (
+          {filteredEmployees.length === 0 && employees.length > 0 && (
              <p className="text-red-500 text-sm mt-2">Penting: Semua karyawan sudah diinput absensinya untuk tanggal ini. Pilih tanggal lain.</p>
+          )}
+          {filteredEmployees.length === 0 && employees.length === 0 && !loadingEmployees && (
+            <p className="text-red-500 text-sm mt-2">Belum ada karyawan yang terdaftar. Harap tambahkan karyawan terlebih dahulu di bagian Manajemen Karyawan.</p>
           )}
         </div>
 
+        {/* --- Date Picker --- */}
         <div className="mb-4">
           <label htmlFor="date" className="block text-gray-700 text-sm font-bold mb-2">Tanggal:</label>
-          <input
-            type="date"
+          <DatePicker
             id="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
+            selected={date}
+            onChange={(d: Date | null) => setDate(d)}
+            dateFormat="yyyy-MM-dd"
             className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
             required
           />
         </div>
 
-        {/* Input Jam Masuk, Istirahat, Pulang */}
+        {/* Input Jam Masuk, Istirahat, Pulang --- Time Pickers --- */}
         <div className="mb-4">
-          <label htmlFor="timeInMorning" className="block text-gray-700 text-sm font-bold mb-2">Jam Masuk Pagi (00:00):</label>
-          <input
-            type="time"
+          <label htmlFor="timeInMorning" className="block text-gray-700 text-sm font-bold mb-2">Jam Masuk Pagi (HH:MM):</label>
+          <DatePicker
             id="timeInMorning"
-            value={timeInMorning}
-            onChange={(e) => setTimeInMorning(e.target.value)}
+            selected={timeInMorning}
+            onChange={(d: Date | null) => setTimeInMorning(d)}
+            showTimeSelect
+            showTimeSelectOnly
+            timeIntervals={15}
+            timeCaption="Jam"
+            dateFormat="HH:mm"
+            timeFormat="HH:mm"
             className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
             required
           />
         </div>
         <div className="mb-4">
-          <label htmlFor="timeOutNoon" className="block text-gray-700 text-sm font-bold mb-2">Jam Keluar Siang (Istirahat):</label>
-          <input
-            type="time"
+          <label htmlFor="timeOutNoon" className="block text-gray-700 text-sm font-bold mb-2">Jam Keluar Siang (Istirahat) (HH:MM):</label>
+          <DatePicker
             id="timeOutNoon"
-            value={timeOutNoon}
-            onChange={(e) => setTimeOutNoon(e.target.value)}
+            selected={timeOutNoon}
+            onChange={(d: Date | null) => setTimeOutNoon(d)}
+            showTimeSelect
+            showTimeSelectOnly
+            timeIntervals={15}
+            timeCaption="Jam"
+            dateFormat="HH:mm"
+            timeFormat="HH:mm"
             className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
             required
           />
         </div>
         <div className="mb-4">
-          <label htmlFor="timeInAfternoon" className="block text-gray-700 text-sm font-bold mb-2">Jam Masuk Sore (Setelah Istirahat):</label>
-          <input
-            type="time"
+          <label htmlFor="timeInAfternoon" className="block text-gray-700 text-sm font-bold mb-2">Jam Masuk Sore (Setelah Istirahat) (HH:MM):</label>
+          <DatePicker
             id="timeInAfternoon"
-            value={timeInAfternoon}
-            onChange={(e) => setTimeInAfternoon(e.target.value)}
+            selected={timeInAfternoon}
+            onChange={(d: Date | null) => setTimeInAfternoon(d)}
+            showTimeSelect
+            showTimeSelectOnly
+            timeIntervals={15}
+            timeCaption="Jam"
+            dateFormat="HH:mm"
+            timeFormat="HH:mm"
             className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
             required
           />
         </div>
         <div className="mb-4">
-          <label htmlFor="timeOutEvening" className="block text-gray-700 text-sm font-bold mb-2">Jam Pulang Sore:</label>
-          <input
-            type="time"
+          <label htmlFor="timeOutEvening" className="block text-gray-700 text-sm font-bold mb-2">Jam Pulang Sore (HH:MM):</label>
+          <DatePicker
             id="timeOutEvening"
-            value={timeOutEvening}
-            onChange={(e) => setTimeOutEvening(e.target.value)}
+            selected={timeOutEvening}
+            onChange={(d: Date | null) => setTimeOutEvening(d)}
+            showTimeSelect
+            showTimeSelectOnly
+            timeIntervals={15}
+            timeCaption="Jam"
+            dateFormat="HH:mm"
+            timeFormat="HH:mm"
             className="shadow appearance-none border rounded w-full py-2 px-3 text-gray-700 leading-tight focus:outline-none focus:shadow-outline"
             required
           />

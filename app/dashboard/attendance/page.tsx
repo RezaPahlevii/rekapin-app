@@ -3,6 +3,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation'; // Import useRouter untuk refresh halaman
 
 interface AttendanceRecord {
   id: string;
@@ -33,6 +34,47 @@ interface RawAttendanceRecord {
   };
 }
 
+// Komponen Aksi (Client Component) untuk Edit dan Hapus Absensi
+function AttendanceActions({ attendanceId, userId }: { attendanceId: string, userId: string }) {
+  const router = useRouter();
+
+  const deleteAttendance = async () => {
+    if (!confirm('Apakah Anda yakin ingin menghapus catatan absensi ini?')) {
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/attendance/${attendanceId}`, {
+        method: 'DELETE',
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Gagal menghapus catatan absensi.');
+      }
+
+      alert('Catatan absensi berhasil dihapus!');
+      router.refresh();
+    } catch (error) {
+      const errorMessage = (error instanceof Error) ? error.message : 'Terjadi kesalahan tidak diketahui saat menghapus catatan absensi.';
+      console.error('Error deleting attendance:', error);
+      alert(errorMessage);
+    }
+  };
+
+  return (
+    <>
+      <Link href={`/dashboard/attendance/${attendanceId}/edit`} className="text-indigo-600 hover:text-indigo-900 mr-3">
+        Edit
+      </Link>
+      <button onClick={deleteAttendance} className="text-red-600 hover:text-red-900">
+        Hapus
+      </button>
+    </>
+  );
+}
+
+
 export default function AttendanceListPage() {
   const [attendanceList, setAttendanceList] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -47,7 +89,7 @@ export default function AttendanceListPage() {
           throw new Error(errorData.message || 'Gagal mengambil data absensi.');
         }
         const data: RawAttendanceRecord[] = await response.json();
-
+        
         const formattedData = data.map((record: RawAttendanceRecord) => ({
           id: record.id,
           user: record.user,
@@ -81,6 +123,7 @@ export default function AttendanceListPage() {
     <div className="container mx-auto p-4">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold text-gray-800">Daftar Absensi Harian</h1>
+        {/* PASTIKAN LINK INI ADA DAN BENAR */}
         <Link href="/dashboard/attendance/new" className="bg-green-500 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg shadow-md">
           Input Absensi
         </Link>
@@ -138,9 +181,7 @@ export default function AttendanceListPage() {
                     <p className="text-gray-900 whitespace-no-wrap">{record.timeOutEvening}</p>
                   </td>
                   <td className="px-5 py-5 border-b border-gray-200 bg-white text-sm">
-                    {/* Tombol aksi absensi akan ditambahkan di sini */}
-                    <button className="text-indigo-600 hover:text-indigo-900 mr-3">Edit</button>
-                    <button className="text-red-600 hover:text-red-900">Hapus</button>
+                    <AttendanceActions attendanceId={record.id} userId={record.user.id} />
                   </td>
                 </tr>
               ))}

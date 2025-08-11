@@ -47,8 +47,8 @@ model User {
   role          String    @default("ADMIN")
   accounts      Account[]
   sessions      Session[]
-  // PERBAIKAN DI SINI: Tambahkan nama relasi
-  attendances   Attendance[] @relation(name: "UserAttendance")
+  // PERBAIKAN DI SINI: Tambahkan relasi balik ke AuditLog dengan nama
+  auditLogs     AuditLog[] @relation(name: "UserAuditLogs") // <<< TAMBAH BARIS INI
 }
 
 model VerificationToken {
@@ -59,12 +59,44 @@ model VerificationToken {
   @@unique([identifier, token])
 }
 
+// ENUM BARU UNTUK STATUS KARYAWAN
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  RESIGN
+  JOB_COMPLETE
+  BLACKLIST
+}
+
+// Model untuk Karyawan (Employee)
+model Employee {
+  id              String    @id @default(cuid())
+  name            String
+  email           String    @unique
+  employeeId      String    @unique
+  position        String
+  hireDate        DateTime
+  address         String
+  phoneNumber     String
+  maritalStatus   String
+  identityCard    String
+  idBadge         String
+  certificate     String
+  passbook        String
+  
+  status          EmployeeStatus @default(ACTIVE)
+
+  attendances     Attendance[]
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
 // Model untuk Absensi Harian
 model Attendance {
   id              String    @id @default(cuid())
-  userId          String
-  // PERBAIKAN DI SINI: Tambahkan nama relasi pada sisi Attendance
-  user            User      @relation(name: "UserAttendance", fields: [userId], references: [id])
+  employeeId      String
+  employee        Employee  @relation(fields: [employeeId], references: [id])
   date            DateTime
   timeInMorning   DateTime?
   timeOutNoon     DateTime?
@@ -77,5 +109,25 @@ model Attendance {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  @@unique([userId, date])
+  @@unique([employeeId, date])
+}
+
+// MODEL BARU UNTUK AUDIT LOG
+model AuditLog {
+  id              String   @id @default(cuid())
+  action          String
+  entityId        String?
+  entityType      String?
+  performedByUserId String?
+  // PERBAIKAN DI SINI: Tambahkan nama relasi
+  performedByUser User?    @relation(name: "UserAuditLogs", fields: [performedByUserId], references: [id])
+  
+  oldValue        Json?
+  newValue        Json?
+
+  timestamp       DateTime @default(now())
+
+  @@index([performedByUserId])
+  @@index([action])
+  @@index([timestamp])
 }

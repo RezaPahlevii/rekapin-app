@@ -20,16 +20,30 @@ export default function DashboardPage() {
           <p className="text-lg text-gray-600 mb-6">Role Anda: <span className="font-medium text-purple-600">{session.user?.role}</span></p>
 
           <div className="mt-4 flex flex-col space-y-3">
+            {/* Navigasi untuk Manajemen User Sistem */}
             {session.user?.role === "SUPER_ADMIN" && (
               <Link href="/dashboard/users" className="bg-purple-500 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">
-                Kelola Pengguna
+                Kelola Pengguna Sistem
               </Link>
             )}
-            {/* Tombol Navigasi Baru untuk Absensi */}
-            <Link href="/dashboard/attendance/new" className="bg-orange-500 hover:bg-orange-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">
-              Input Absensi Harian
-            </Link>
-            {/* Link-link dashboard lainnya bisa ditambahkan di sini sesuai role */}
+            {/* Navigasi untuk Manajemen Karyawan */}
+            {(session.user?.role === "SUPER_ADMIN" || session.user?.role === "ADMIN" || session.user?.role === "OWNER") && (
+                <Link href="/dashboard/employees" className="bg-cyan-500 hover:bg-cyan-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">
+                    Kelola Karyawan
+                </Link>
+            )}
+            {/* Navigasi untuk Absensi */}
+            {(session.user?.role === "SUPER_ADMIN" || session.user?.role === "ADMIN") && (
+                <Link href="/dashboard/attendance/new" className="bg-orange-500 hover:bg-orange-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">
+                    Input Absensi Harian
+                </Link>
+            )}
+            {/* Navigasi Baru untuk Audit Log (Hanya Super Admin) */}
+            {session.user?.role === "SUPER_ADMIN" && (
+                <Link href="/dashboard/audit-logs" className="bg-gray-700 hover:bg-gray-900 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">
+                    Lihat Audit Log
+                </Link>
+            )}
             <Link href="/" className="bg-gray-500 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded focus:outline-none focus:shadow-outline">
               Kembali ke Beranda
             </Link>
