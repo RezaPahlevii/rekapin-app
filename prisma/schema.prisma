@@ -9,6 +9,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+
 // NextAuth.js models
 model Account {
   id                String  @id @default(cuid())
@@ -23,8 +24,7 @@ model Account {
   scope             String?
   id_token          String? @db.Text
   session_state     String?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
 }
@@ -47,8 +47,7 @@ model User {
   role          String    @default("ADMIN")
   accounts      Account[]
   sessions      Session[]
-  // PERBAIKAN DI SINI: Tambahkan relasi balik ke AuditLog dengan nama
-  auditLogs     AuditLog[] @relation(name: "UserAuditLogs") // <<< TAMBAH BARIS INI
+  auditLogs     AuditLog[] @relation(name: "UserAuditLogs")
 }
 
 model VerificationToken {
@@ -59,7 +58,7 @@ model VerificationToken {
   @@unique([identifier, token])
 }
 
-// ENUM BARU UNTUK STATUS KARYAWAN
+// ENUM UNTUK STATUS KARYAWAN
 enum EmployeeStatus {
   ACTIVE
   INACTIVE
@@ -70,62 +69,94 @@ enum EmployeeStatus {
 
 // Model untuk Karyawan (Employee)
 model Employee {
-  id              String    @id @default(cuid())
-  name            String
-  email           String    @unique
-  employeeId      String    @unique
-  position        String
-  hireDate        DateTime
-  address         String
-  phoneNumber     String
-  maritalStatus   String
-  identityCard    String
-  idBadge         String
-  certificate     String
-  passbook        String
-  
-  status          EmployeeStatus @default(ACTIVE)
+  id            String    @id @default(cuid())
+  name          String
+  employeeId    String    @unique
+  position      String
+  hireDate      DateTime
+  address       String
+  phoneNumber   String
+  maritalStatus String
+  identityCard  String
+  idBadge       String
+  certificate   String
+  passbook      String
+  status        EmployeeStatus @default(ACTIVE)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  attendances     Attendance[]
-
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  attendances   Attendance[]
+  loans         Loan[]
+  mealDeductions MealDeduction[]
 }
 
 // Model untuk Absensi Harian
 model Attendance {
-  id              String    @id @default(cuid())
-  employeeId      String
-  employee        Employee  @relation(fields: [employeeId], references: [id])
-  date            DateTime
-  timeInMorning   DateTime?
-  timeOutNoon     DateTime?
-  timeInAfternoon DateTime?
-  timeOutEvening  DateTime?
+  id                String    @id @default(cuid())
+  employeeId        String
+  employee          Employee  @relation(fields: [employeeId], references: [id])
+  date              DateTime
+  timeInMorning     DateTime?
+  timeOutNoon       DateTime?
+  timeInAfternoon   DateTime?
+  timeOutEvening    DateTime?
   actualHoursWorked Float?
-  overtimeHours   Float?
-  notes           String?
-
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  overtimeHours     Float?
+  notes             String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   @@unique([employeeId, date])
 }
 
-// MODEL BARU UNTUK AUDIT LOG
-model AuditLog {
-  id              String   @id @default(cuid())
-  action          String
-  entityId        String?
-  entityType      String?
-  performedByUserId String?
-  // PERBAIKAN DI SINI: Tambahkan nama relasi
-  performedByUser User?    @relation(name: "UserAuditLogs", fields: [performedByUserId], references: [id])
-  
-  oldValue        Json?
-  newValue        Json?
+// MODEL UNTUK PENGATURAN GAJI
+model SalarySetting {
+  id              String @id @default(cuid())
+  position        String @unique
+  basicRate       Float
+  overtimeRate1   Float
+  overtimeRate2   Float
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
 
-  timestamp       DateTime @default(now())
+// MODEL UNTUK PINJAMAN
+model Loan {
+  id              String   @id @default(cuid())
+  employeeId      String
+  employee        Employee @relation(fields: [employeeId], references: [id])
+  amount          Float
+  repaymentAmount Float
+  date            DateTime
+  notes           String?
+  isPaid          Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// MODEL UNTUK POTONGAN MAKAN
+model MealDeduction {
+  id          String   @id @default(cuid())
+  employeeId  String
+  employee    Employee @relation(fields: [employeeId], references: [id])
+  date        DateTime
+  amount      Float
+  type        String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// MODEL UNTUK AUDIT LOG
+model AuditLog {
+  id                String    @id @default(cuid())
+  action            String
+  entityId          String?
+  entityType        String?
+  performedByUserId String?
+  performedByUser   User?     @relation(name: "UserAuditLogs", fields: [performedByUserId], references: [id])
+  oldValue          Json?
+  newValue          Json?
+  timestamp         DateTime  @default(now())
 
   @@index([performedByUserId])
   @@index([action])
