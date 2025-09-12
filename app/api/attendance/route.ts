@@ -1,35 +1,13 @@
-// app/api/attendance/route.ts
 import { NextResponse } from 'next/server';
 import { PrismaClient } from '@prisma/client';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
+import { calculateHours } from '@/app/lib/attendance-utils';
 
 const prisma = new PrismaClient();
 
-// --- Fungsi Helper untuk Perhitungan Jam ---
-// Ini sudah ada dan tidak berubah
-const JAM_KERJA_WAJIB = 7.5;
-function calculateHours(
-  timeInMorning: Date,
-  timeOutNoon: Date,
-  timeInAfternoon: Date,
-  timeOutEvening: Date
-) {
-  const morningDuration = timeOutNoon.getTime() - timeInMorning.getTime();
-  const afternoonDuration = timeOutEvening.getTime() - timeInAfternoon.getTime();
-  const totalHoursWorked = (morningDuration + afternoonDuration) / (1000 * 60 * 60);
-  let actualHoursWorked = totalHoursWorked;
-  let overtimeHours = 0;
-  if (totalHoursWorked > JAM_KERJA_WAJIB) {
-    actualHoursWorked = JAM_KERJA_WAJIB;
-    overtimeHours = totalHoursWorked - JAM_KERJA_WAJIB;
-  }
-  return { actualHoursWorked: parseFloat(actualHoursWorked.toFixed(2)), overtimeHours: parseFloat(overtimeHours.toFixed(2)) };
-}
-
-// --- API Route GET (Mengambil Daftar Absensi) ---
-// PASTIKAN 'export' ADA PADA FUNGSI INI
-export async function GET(req: Request) { // <<< PERHATIKAN: 'export async function GET'
+// GET: Mengambil Daftar Absensi
+export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
     if (!session) {
@@ -37,108 +15,77 @@ export async function GET(req: Request) { // <<< PERHATIKAN: 'export async funct
     }
 
     const attendanceList = await prisma.attendance.findMany({
-      orderBy: {
-        date: 'desc',
-      },
-      include: { // Pastikan ini 'employee' sesuai model terbaru Anda
+      orderBy: { date: 'desc' },
+      include: {
         employee: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-          },
+          select: { id: true, name: true },
         },
       },
     });
-
-    // Mapping 'employee' ke 'user' untuk kompatibilitas frontend jika diperlukan
+    
     const formattedAttendanceList = attendanceList.map(att => ({
-        ...att,
-        user: att.employee, // Mapping employee ke user untuk frontend table
-        employee: undefined // Hapus properti employee dari response jika tidak diperlukan di frontend
+      ...att,
+      user: att.employee,
+      employee: undefined,
     }));
 
-    return NextResponse.json(formattedAttendanceList, { status: 200 });
+    return NextResponse.json(formattedAttendanceList);
   } catch (error) {
-    const errorMessage = (error instanceof Error) ? error.message : 'Terjadi kesalahan server saat mengambil daftar absensi.';
     console.error('Error fetching attendance list:', error);
-    return NextResponse.json({ message: errorMessage }, { status: 500 });
+    return NextResponse.json({ message: 'Terjadi kesalahan pada server' }, { status: 500 });
   }
 }
 
-// --- API Route POST (Menambahkan Catatan Absensi Baru) ---
-// PASTIKAN 'export' ADA PADA FUNGSI INI
-export async function POST(req: Request) { // <<< PERHATIKAN: 'export async function POST'
-  try {
+// POST: Menambahkan Catatan Absensi Baru
+export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
-    if (!session || (session.user?.role !== 'ADMIN' && session.user?.role !== 'SUPER_ADMIN')) {
-      return NextResponse.json({ message: 'Unauthorized' }, { status: 401 });
+    if (session?.user?.role !== 'SUPER_ADMIN' && session?.user?.role !== 'ADMIN') {
+        return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
 
-    const {
-      employeeId,
-      date,
-      timeInMorning,
-      timeOutNoon,
-      timeInAfternoon,
-      timeOutEvening,
-    } = await req.json();
+    try {
+        const body = await req.json();
+        const { employeeId, date, timeInMorning, timeOutNoon, timeInAfternoon, timeOutEvening } = body;
 
-    if (!employeeId || !date || !timeInMorning || !timeOutNoon || !timeInAfternoon || !timeOutEvening) {
-      return NextResponse.json({ message: 'Semua field jam dan data karyawan wajib diisi.' }, { status: 400 });
+        // Validasi input dasar
+        if (!employeeId || !date || !timeInMorning || !timeOutNoon || !timeInAfternoon || !timeOutEvening) {
+            return NextResponse.json({ message: 'Semua field wajib diisi.' }, { status: 400 });
+        }
+        
+        // Gabungkan tanggal dan waktu menjadi objek Date JavaScript
+        const parseDateTime = (timeStr: string) => new Date(`${date}T${timeStr}:00`);
+
+        const timeInMorningDate = parseDateTime(timeInMorning);
+        const timeOutNoonDate = parseDateTime(timeOutNoon);
+        const timeInAfternoonDate = parseDateTime(timeInAfternoon);
+        const timeOutEveningDate = parseDateTime(timeOutEvening);
+
+        const calculated = calculateHours(
+            timeInMorningDate,
+            timeOutNoonDate,
+            timeInAfternoonDate,
+            timeOutEveningDate
+        );
+
+        const newAttendance = await prisma.attendance.create({
+            data: {
+                employeeId,
+                date: new Date(date),
+                timeInMorning: timeInMorningDate,
+                timeOutNoon: timeOutNoonDate,
+                timeInAfternoon: timeInAfternoonDate,
+                timeOutEvening: timeOutEveningDate,
+                actualHoursWorked: calculated.actualHoursWorked,
+                overtimeHours: calculated.overtimeHours,
+            },
+        });
+        return NextResponse.json(newAttendance, { status: 201 });
+    } catch (error) {
+        console.error('Error creating attendance:', error);
+        // Cek jika error karena duplikasi (karyawan sudah ada absensi di tanggal tsb)
+        if (error instanceof Error && 'code' in error && (error as any).code === 'P2002') {
+            return NextResponse.json({ message: 'Karyawan ini sudah memiliki data absensi pada tanggal tersebut.' }, { status: 409 });
+        }
+        return NextResponse.json({ message: 'Gagal membuat absensi' }, { status: 500 });
     }
-
-    const fullDate = new Date(date + 'T00:00:00Z');
-    const parseTime = (dateStr: string, timeStr: string) => new Date(`${dateStr}T${timeStr}:00`);
-
-    const timeInMorningDate = parseTime(date, timeInMorning);
-    const timeOutNoonDate = parseTime(date, timeOutNoon);
-    const timeInAfternoonDate = parseTime(date, timeInAfternoon);
-    const timeOutEveningDate = parseTime(date, timeOutEvening);
-
-    if (timeInMorningDate >= timeOutNoonDate ||
-        timeInAfternoonDate >= timeOutEveningDate ||
-        timeOutNoonDate >= timeInAfternoonDate) {
-      return NextResponse.json({ message: 'Logika jam tidak valid: Jam masuk harus sebelum jam keluar, dan durasi istirahat harus benar.' }, { status: 400 });
-    }
-
-    const existingAttendance = await prisma.attendance.findUnique({
-      where: {
-        employeeId_date: {
-          employeeId: employeeId,
-          date: fullDate,
-        },
-      },
-    });
-
-    if (existingAttendance) {
-      return NextResponse.json({ message: 'Absensi untuk karyawan dan tanggal ini sudah ada.' }, { status: 409 });
-    }
-
-    const { actualHoursWorked, overtimeHours } = calculateHours(
-      timeInMorningDate,
-      timeOutNoonDate,
-      timeInAfternoonDate,
-      timeOutEveningDate
-    );
-
-    const newAttendance = await prisma.attendance.create({
-      data: {
-        employeeId: employeeId,
-        date: fullDate,
-        timeInMorning: timeInMorningDate,
-        timeOutNoon: timeOutNoonDate,
-        timeInAfternoon: timeInAfternoonDate,
-        timeOutEvening: timeOutEveningDate,
-        actualHoursWorked: actualHoursWorked,
-        overtimeHours: overtimeHours,
-      },
-    });
-
-    return NextResponse.json(newAttendance, { status: 201 });
-  } catch (error) {
-    const errorMessage = (error instanceof Error) ? error.message : 'Terjadi kesalahan server.';
-    console.error('Error adding attendance:', error);
-    return NextResponse.json({ message: errorMessage }, { status: 500 });
-  }
 }
